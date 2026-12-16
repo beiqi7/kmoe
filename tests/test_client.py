@@ -91,10 +91,11 @@ class TestMirrorFailover:
         respx.get("https://kxx.moe/test").mock(return_value=httpx.Response(502))
         respx.get("https://kzz.moe/test").mock(return_value=httpx.Response(503))
         respx.get("https://koz.moe/test").mock(return_value=httpx.Response(504))
+        respx.get("https://kxo.moe/test").mock(return_value=httpx.Response(502))
         async with KmoeClient(_config()) as client:
             with pytest.raises(MirrorExhaustedError) as exc_info:
                 await client.get(URL_TEMPLATE)
-        assert len(exc_info.value.mirrors_tried) == 3
+        assert len(exc_info.value.mirrors_tried) == 4
 
     @respx.mock
     async def test_no_failover_when_disabled(self) -> None:

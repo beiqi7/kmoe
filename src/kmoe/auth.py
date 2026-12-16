@@ -76,7 +76,16 @@ async def _build_user_status(client: KmoeClient, home_html: str) -> UserStatus:
     quota_extra = 0.0
     try:
         my_response = await client.get(URLTemplate.MY)
-        quota_free_month, quota_remaining, quota_extra = parse_my_page_quota(my_response.text)
+        my_html = my_response.text
+        quota_free_month, quota_remaining, quota_extra = parse_my_page_quota(my_html)
+        if level == 0:
+            my_level_match = re.search(r"Lv(\d+)", my_html)
+            if my_level_match:
+                level = int(my_level_match.group(1))
+        if not is_vip and any(
+            marker in my_html for marker in ("VIP開通日期", "VIP期限至", "VIP 每月額度")
+        ):
+            is_vip = True
     except Exception:
         structlog.get_logger().debug("failed to fetch quota")
 

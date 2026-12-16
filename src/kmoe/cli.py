@@ -238,7 +238,7 @@ async def _status() -> None:
     # Option hints for fields with limited choices
     option_hints: dict[str, str] = {
         "default_format": "epub/mobi",
-        "preferred_mirror": "kxx.moe/kzz.moe/koz.moe",
+        "preferred_mirror": "kxx.moe/kzz.moe/koz.moe/kxo.moe",
         "preferred_language": "all/ch/jp/en/oth",
         "max_download_workers": "1-10",
     }

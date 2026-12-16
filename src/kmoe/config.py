@@ -1,5 +1,6 @@
 """TOML configuration management for the Kmoe manga downloader."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -73,13 +74,13 @@ def save_config(config: AppConfig) -> None:
         download_dir_str = "~" + download_dir_str[len(home) :]
 
     lines = [
-        f'download_dir = "{download_dir_str}"',
-        f'default_format = "{config.default_format}"',
-        f'preferred_mirror = "{config.preferred_mirror}"',
+        f"download_dir = {json.dumps(download_dir_str)}",
+        f"default_format = {json.dumps(config.default_format)}",
+        f"preferred_mirror = {json.dumps(config.preferred_mirror)}",
         f"mirror_failover = {str(config.mirror_failover).lower()}",
         f"rate_limit_delay = {config.rate_limit_delay}",
         f"max_retries = {config.max_retries}",
-        f'preferred_language = "{config.preferred_language}"',
+        f"preferred_language = {json.dumps(config.preferred_language)}",
         f"max_download_workers = {config.max_download_workers}",
     ]
 

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import re
 from typing import Any
 
-from selectolax.parser import HTMLParser
+from selectolax.lexbor import LexborHTMLParser
 
 from kmoe.models import (
     ComicDetail,
@@ -64,59 +65,93 @@ def extract_js_variables(html: str) -> dict[str, str]:
 
 
 def extract_book_data_url(html: str) -> str | None:
-    """Extract the book_data.php URL from the detail page.
+    """Extract the book_data / data_book URL from the detail page.
 
-    The URL is in the load_bookdata() function.
+    Supports both the legacy iframe_action2 assignment (``/book_data.php``)
+    and the 2026 Kmoe Web JSON loader (``Kmoe.book(dispBook, "<hash>")`` ->
+    ``/data_book.php?h=<hash>``).
     """
-    # Matches iframe_action2.location.href assignment to book_data.php URL
+    # Legacy iframe_action2.location.href assignment to book_data.php URL
     pattern = r'window\.iframe_action2\.location\.href\s*=\s*"(/book_data\.php\?h=[^"]+)"'
     match = re.search(pattern, html)
-    return match.group(1) if match else None
+    if match:
+        return match.group(1)
+
+    # 2026 Kmoe Web JSON endpoint: Kmoe.book( dispBook, "<hash>" )
+    modern_match = re.search(
+        r"""Kmoe\.book\s*\([^,]+,\s*['"]([A-Za-z0-9_-]+)['"]""",
+        html,
+    )
+    if modern_match:
+        return f"/data_book.php?h={modern_match.group(1)}"
+
+    return None
+
+
+def _volume_from_parts(parts: list[Any]) -> Volume | None:
+    """Build a Volume from a raw volinfo/voldata field sequence."""
+    if len(parts) < 7:
+        return None
+
+    vol_id = str(parts[0])
+    title = str(parts[5])
+    try:
+        pages = int(parts[6])
+    except (ValueError, TypeError, IndexError):
+        pages = 1
+
+    # Fields: [9]=size_mobi_mb, [10]=push_size_mb, [11]=size_epub_mb
+    size_mobi_mb = 0.0
+    size_epub_mb = 0.0
+    if len(parts) >= 12:
+        with contextlib.suppress(ValueError, TypeError):
+            size_mobi_mb = float(parts[9])
+        with contextlib.suppress(ValueError, TypeError):
+            size_epub_mb = float(parts[11])
+
+    return Volume(
+        vol_id=vol_id,
+        title=title,
+        file_count=pages,
+        size_mobi_mb=size_mobi_mb,
+        size_epub_mb=size_epub_mb,
+    )
 
 
 def parse_volume_data(html: str) -> list[Volume]:
-    """Parse volume data from book_data.php response.
+    """Parse volume data from ``data_book.php`` JSON or legacy ``book_data.php`` HTML.
 
-    The response contains postMessage calls like:
-    parent.postMessage("volinfo=1001,0,0,單行本,1,卷 01,190,190,0.0,88.2,36.9,85.4,,2023-03-20,...", "*");
-
-    Fields: vol_id, ?, ?, type, order, title, pages, ?, ?, size_mobi_mb, ?, size_epub_mb, ...
+    The 2026 JSON response contains a ``voldata`` list of field arrays; the legacy
+    HTML response contains ``parent.postMessage("volinfo=...", "*")`` calls with
+    the same column layout:
+    ``vol_id, ?, ?, type, order, title, pages, ?, ?, size_mobi_mb, ?, size_epub_mb, ...``
     """
     volumes: list[Volume] = []
 
-    # Pattern for volinfo data
+    stripped = html.strip()
+    if stripped.startswith("{"):
+        try:
+            payload = json.loads(stripped)
+            rows = payload.get("voldata") if isinstance(payload, dict) else None
+        except json.JSONDecodeError:
+            rows = None
+
+        if isinstance(rows, list):
+            for parts in rows:
+                if isinstance(parts, list):
+                    vol = _volume_from_parts(parts)
+                    if vol is not None:
+                        volumes.append(vol)
+        return volumes
+
+    # Legacy pattern for volinfo data
     pattern = r'parent\.postMessage\s*\(\s*"volinfo=([^"]+)"'
 
     for match in re.finditer(pattern, html):
         data = match.group(1)
-        parts = data.split(",")
-
-        if len(parts) >= 7:
-            vol_id = parts[0]
-            title = parts[5]
-            try:
-                pages = int(parts[6])
-            except (ValueError, IndexError):
-                pages = 1
-
-            # Fields: [9]=size_mobi_mb, [10]=unknown, [11]=size_epub_mb
-            size_mobi_mb = 0.0
-            size_epub_mb = 0.0
-            if len(parts) >= 12:
-                with contextlib.suppress(ValueError):
-                    size_mobi_mb = float(parts[9])
-                with contextlib.suppress(ValueError):
-                    size_epub_mb = float(parts[11])
-
-            volumes.append(
-                Volume(
-                    vol_id=vol_id,
-                    title=title,
-                    file_count=pages,
-                    size_mobi_mb=size_mobi_mb,
-                    size_epub_mb=size_epub_mb,
-                )
-            )
+        vol = _volume_from_parts(data.split(","))
+        if vol is not None:
+            volumes.append(vol)
 
     return volumes
 
@@ -127,7 +162,7 @@ def parse_comic_detail(html: str) -> ComicDetail:
     Note: This returns basic info. Call get_comic_detail_with_volumes()
     to also fetch volume data from the separate endpoint.
     """
-    tree = HTMLParser(html)
+    tree = LexborHTMLParser(html)
 
     # Extract book_id from JS variables
     js_vars = extract_js_variables(html)
@@ -337,6 +372,14 @@ def parse_my_page_quota(html: str) -> tuple[float, float, float]:
     remaining_match = re.search(r"剩餘\s*:\s*&nbsp;\s*([0-9.]+)\s*M", html)
     if remaining_match:
         quota_remaining = float(remaining_match.group(1))
+
+    vip_match = re.search(
+        r"VIP\s*每月額度\s*:\s*(?:&nbsp;)?\s*([0-9.]+)\s*M\s*,\s*剩餘\s*:\s*(?:&nbsp;)?\s*([0-9.]+)\s*M",
+        html,
+    )
+    if vip_match:
+        quota_free_month += float(vip_match.group(1))
+        quota_remaining += float(vip_match.group(2))
 
     extra_match = re.search(r"額外額度剩餘\s*:\s*&nbsp;\s*([0-9.]+)\s*M", html)
     if extra_match:

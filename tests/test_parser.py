@@ -148,6 +148,31 @@ class TestParseVolumeData:
         then an empty list is returned."""
         assert parse_volume_data("<html></html>") == []
 
+    def test_parses_2026_json_voldata(self) -> None:
+        """Given a 2026 /data_book.php JSON response with voldata rows,
+        when parsed,
+        then tankobon and chapter volumes are extracted with exact sizes."""
+        payload = (
+            '{"msgid": 0, "voldata": ['
+            '["1001", "2", "0", "單行本", "1", "卷 01", "161", "161", "0.0", "60.8", "43.2", "58.6"],'
+            '["3186", "0", "0", "話", "186", "話 186-190", "61", "61", "0.0", "19.1", "18.6", "18.6"]'
+            "]}"
+        )
+        volumes = parse_volume_data(payload)
+        assert len(volumes) == 2
+        assert volumes[0].vol_id == "1001"
+        assert volumes[0].title == "卷 01"
+        assert volumes[0].file_count == 161
+        assert volumes[0].size_mobi_mb == pytest.approx(60.8)
+        assert volumes[0].size_epub_mb == pytest.approx(58.6)
+        assert volumes[1].vol_id == "3186"
+        assert volumes[1].title == "話 186-190"
+        assert volumes[1].size_epub_mb == pytest.approx(18.6)
+
+    def test_invalid_json_returns_empty_list(self) -> None:
+        """Given malformed JSON, when parsed, an empty list is returned."""
+        assert parse_volume_data("{not valid json") == []
+
 
 # ---------------------------------------------------------------------------
 # parse_comic_detail
@@ -191,6 +216,15 @@ class TestExtractBookDataUrl:
         url = extract_book_data_url(comic_detail_html)
         assert url is not None
         assert url.startswith("/book_data.php?h=")
+
+    def test_extracts_2026_kmoe_book_url(self) -> None:
+        """When HTML uses the 2026 Kmoe.book(dispBook, hash) JS loader,
+        then the /data_book.php?h=<hash> path is extracted."""
+        html = '<script>Kmoe.book( dispBook, "17973898981X269090000012345678abcd" );</script>'
+        assert (
+            extract_book_data_url(html)
+            == "/data_book.php?h=17973898981X269090000012345678abcd"
+        )
 
     def test_returns_none_for_missing(self) -> None:
         """Given HTML without book_data reference,
@@ -249,6 +283,19 @@ class TestParseMyPageQuota:
         assert free_month == pytest.approx(3072.0)
         assert remaining == pytest.approx(1487.5)
         assert extra == pytest.approx(0.0)
+
+    def test_extracts_vip_and_free_combined_quota(self) -> None:
+        """When my.php includes both Lv3 monthly quota and VIP monthly quota,
+        then both monthly totals and remaining amounts are combined."""
+        html = (
+            "Lv3 每月額度 : &nbsp; 3072.0 M , 剩餘 : &nbsp; 0.0 M ,<br />"
+            "VIP 每月額度 : 40960.0 M , 剩餘 : 38880.8 M ,"
+            "額外額度剩餘 : &nbsp;100.0 M <br />"
+        )
+        free_month, remaining, extra = parse_my_page_quota(html)
+        assert free_month == pytest.approx(44032.0)
+        assert remaining == pytest.approx(38880.8)
+        assert extra == pytest.approx(100.0)
 
     def test_empty_html_returns_zeros(self) -> None:
         """When HTML contains no quota info,

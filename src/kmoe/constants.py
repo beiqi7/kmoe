@@ -10,6 +10,7 @@ MIRROR_DOMAINS: tuple[str, ...] = (
     "kxx.moe",
     "kzz.moe",
     "koz.moe",
+    "kxo.moe",
 )
 
 DEFAULT_DOMAIN = MIRROR_DOMAINS[0]
