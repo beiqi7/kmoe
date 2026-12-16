@@ -21,6 +21,7 @@ from kmoe.client import KmoeClient
 from kmoe.comic import get_comic_detail
 from kmoe.config import get_or_create_config, save_config
 from kmoe.constants import DownloadFormat
+from kmoe.convert import ConvertError, ConvertResult, convert_mobi_to_cbz
 from kmoe.download import DownloadResult, download_volume, resolve_format
 from kmoe.exceptions import KmoeError, QuotaExhaustedError
 from kmoe.library import (
@@ -872,3 +873,86 @@ def _scan() -> None:
         console.print(f"  [green]Created: {len(entry.downloaded_volumes)} volume(s)[/green]")
 
     console.print("\n[green]Scan complete.[/green]")
+
+
+# ---------------------------------------------------------------------------
+# mobi2cbz
+# ---------------------------------------------------------------------------
+
+
+@app.command()
+def mobi2cbz(
+    target: Annotated[Path, typer.Argument(help="MOBI file or directory containing MOBI files")],
+    output: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option("-o", "--output", help="Output .cbz file or directory"),
+    ] = None,
+    overwrite: Annotated[
+        bool,
+        typer.Option("--overwrite", help="Overwrite existing .cbz files"),
+    ] = False,
+    recursive: Annotated[
+        bool,
+        typer.Option("-r", "--recursive", help="Recursively search directories for .mobi files"),
+    ] = False,
+    *,
+    verbose: _VerboseAnnotation = False,  # noqa: ARG001
+) -> None:
+    """Losslessly convert Kmoe/Kindle .mobi comic file(s) to .cbz (with HD CRES support)."""
+    if not target.exists():
+        console.print(Panel(f"[red]Path not found: {target}[/red]", title="Error"))
+        raise typer.Exit(1) from None
+
+    if target.is_file():
+        if output is not None and output.is_dir():
+            dest = output / target.with_suffix(".cbz").name
+        else:
+            dest = output
+        jobs = [(target, dest)]
+    else:
+        pattern = "**/*.mobi" if recursive else "*.mobi"
+        mobi_files = sorted(p for p in target.glob(pattern) if p.is_file())
+        if not mobi_files:
+            console.print(f"[yellow]No .mobi files found in {target}[/yellow]")
+            return
+        jobs = []
+        for src in mobi_files:
+            if output is not None:
+                rel = src.relative_to(target)
+                dest = (output / rel).with_suffix(".cbz")
+            else:
+                dest = src.with_suffix(".cbz")
+            jobs.append((src, dest))
+
+    results: list[ConvertResult] = []
+    errors: list[tuple[Path, str]] = []
+
+    for src, dest in jobs:
+        try:
+            results.append(convert_mobi_to_cbz(src, dest, overwrite=overwrite))
+        except ConvertError as exc:
+            errors.append((src, exc.message))
+
+    table = Table(title="MOBI -> CBZ Results")
+    table.add_column("Source", style="bold")
+    table.add_column("Status")
+    table.add_column("Pages", justify="right")
+    table.add_column("HD CRES", justify="right")
+    table.add_column("Size", justify="right")
+
+    for res in results:
+        status_str = "[dim]skipped[/dim]" if res.skipped else "[green]converted[/green]"
+        table.add_row(
+            res.source.name,
+            status_str,
+            "-" if res.skipped else str(res.pages),
+            "-" if res.skipped else str(res.hd_pages),
+            format_size(res.size_bytes),
+        )
+    for src, msg in errors:
+        table.add_row(src.name, f"[red]error: {msg}[/red]", "-", "-", "-")
+
+    console.print(table)
+    if errors:
+        raise typer.Exit(1) from None
+

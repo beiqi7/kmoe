@@ -2,16 +2,17 @@
 
 [English](README_EN.md)
 
-kxx.moe / kzz.moe / koz.moe 漫画站点的命令行下载工具。
+kxx.moe / kzz.moe / koz.moe / kxo.moe 漫画站点的命令行下载工具（基于 [holdjun/kmoe](https://github.com/holdjun/kmoe) 的 2026 兼容增强 Fork）。
 
 ## 功能
 
-- 邮箱登录，Session 加密存储
+- 邮箱登录，Session 加密存储（支持 Lv 等级与 VIP 40G 额度准确识别）
 - 搜索漫画，支持语言筛选
-- 查看漫画详情和卷列表
+- 查看漫画详情和卷列表（兼容 2026 `/data_book.php` JSON 接口与旧版接口）
 - 下载漫画（MOBI / EPUB），支持并发下载
 - 本地库管理：查看、扫描、更新
-- 多镜像自动故障转移
+- 无损 `.mobi` 转 `.cbz`（`kmoe mobi2cbz`，支持 Kindle `CRES` 高清原图与跳过缩略图，方便直接导入 Komga / Kavita）
+- 多镜像自动故障转移（`kxx.moe` / `kzz.moe` / `koz.moe` / `kxo.moe`），原生兼容 `selectolax >= 1.0` 与 Windows TOML 路径
 
 ## 安装
 
@@ -29,10 +30,12 @@ uv tool install kmoe
 pip install kmoe
 ```
 
-从源码安装：
+从本 Fork 源码安装（需要 Python 3.10+）：
 
 ```bash
-git clone https://github.com/holdjun/kmoe.git
+pip install git+https://github.com/beiqi7/kmoe.git
+# 或克隆后安装
+git clone https://github.com/beiqi7/kmoe.git
 cd kmoe
 uv sync
 ```
@@ -83,6 +86,16 @@ kmoe update --all                      # 更新所有已下载漫画
 ```
 
 `scan` 纯本地运行，不联网。`update` 仅作用于通过 kmoe 下载的漫画。
+
+### 无损 MOBI 转 CBZ（适配 Komga / Kavita）
+
+```bash
+kmoe mobi2cbz ./vol01.mobi             # 转换单卷
+kmoe mobi2cbz ./manga_dir -o ./cbz     # 批量转换目录（保留原文件）
+kmoe mobi2cbz ./manga_dir -r --overwrite
+```
+
+会自动按 HTML 页序无损抽图（零重编码）、优先提取 Kindle `CRES` 高清原图并跳过缩略图。
 
 ## 配置
 

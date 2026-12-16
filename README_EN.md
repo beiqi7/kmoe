@@ -2,16 +2,17 @@
 
 [中文](README.md)
 
-A command-line manga downloader for kxx.moe / kzz.moe / koz.moe.
+A command-line manga downloader for kxx.moe / kzz.moe / koz.moe / kxo.moe (2026 compatibility fork of [holdjun/kmoe](https://github.com/holdjun/kmoe)).
 
 ## Features
 
-- Email login with encrypted session storage
+- Email login with encrypted session storage (with accurate Lv & VIP quota detection)
 - Search manga with language filtering
-- View comic details and volume listings
+- View comic details and volume listings (supports 2026 `/data_book.php` JSON endpoint & legacy fallback)
 - Download manga (MOBI / EPUB) with concurrent downloads
 - Local library management: list, scan, update
-- Automatic mirror failover
+- Lossless `.mobi` to `.cbz` conversion (`kmoe mobi2cbz`) with Kindle HD `CRES` extraction for Komga / Kavita
+- Automatic mirror failover (`kxx.moe` / `kzz.moe` / `koz.moe` / `kxo.moe`), `selectolax >= 1.0` & Windows TOML support
 
 ## Installation
 
@@ -29,10 +30,12 @@ uv tool install kmoe
 pip install kmoe
 ```
 
-From source:
+From this fork (requires Python 3.10+):
 
 ```bash
-git clone https://github.com/holdjun/kmoe.git
+pip install git+https://github.com/beiqi7/kmoe.git
+# or clone locally
+git clone https://github.com/beiqi7/kmoe.git
 cd kmoe
 uv sync
 ```
@@ -83,6 +86,16 @@ kmoe update --all                      # Update all downloaded comics
 ```
 
 `scan` runs purely offline (no network). `update` only applies to comics downloaded via kmoe.
+
+### Lossless MOBI to CBZ (for Komga / Kavita)
+
+```bash
+kmoe mobi2cbz ./vol01.mobi             # Convert a single volume
+kmoe mobi2cbz ./manga_dir -o ./cbz     # Batch convert a directory
+kmoe mobi2cbz ./manga_dir -r --overwrite
+```
+
+Extracts raw images in exact HTML spine order without re-encoding, preferring Kindle HD `CRES` records and skipping cover thumbnails.
 
 ## Configuration
 
